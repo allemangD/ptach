@@ -1,0 +1,3 @@
+detach_character = "^\\"  # dtach -e; "" disables detaching (dtach -E)
+redraw_method = ""         # dtach -r: none, ctrl_l, or winch; "" uses the session's own
+handle_suspend = true      # false passes dtach -z (suspend key goes to the program)

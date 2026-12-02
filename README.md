@@ -18,12 +18,12 @@ promised. `kill` reads `/proc` and is Linux-only.
 ## Usage
 
 ```
-ptach [list] [-a]                         list sessions
-ptach [attach] NAME                       attach to a session
-ptach run [-d] [-s NAME] [CMD [ARGS...]]  start a session
-ptach rename OLD NEW                      rename a session
-ptach kill NAME                           terminate a session and remove it
-ptach prune                               remove exited and dead sessions
+ptach [list] [-a]                                list sessions
+ptach [attach] [OPTS] NAME                       attach to a session
+ptach run [OPTS] [-d] [-s NAME] [CMD [ARGS...]]  start a session
+ptach rename OLD NEW                             rename a session
+ptach kill NAME                                  terminate a session and remove it
+ptach prune                                      remove exited and dead sessions
 ```
 
 With no arguments, `ptach` runs `list`. If the first argument is not a verb,
@@ -63,14 +63,25 @@ Neither is known for `exited` sessions.
 
 ## Configuration
 
-Optional `~/.ptach/config.toml`, merged over these defaults. Unknown keys and
-wrong types are errors. Values are passed to dtach for both `attach` and `run`.
+Optional `~/.ptach/config.toml`, merged over these defaults, which match dtach's own. Unknown keys and
+wrong types are errors. Values are passed to dtach for both `attach` and `run`,
+and each can be overridden for one invocation with the `OPTS` flags shown.
 
 ```toml
-detach_character = "^\\"  # dtach -e; "" disables detaching (dtach -E)
-redraw_method = "ctrl_l"   # dtach -r: none, ctrl_l, or winch
-handle_suspend = false     # false passes dtach -z (suspend key goes to the program)
+detach_character = "^\\"  # -e CHAR; "" disables detaching (-E)
+redraw_method = ""         # -r METHOD: none, ctrl_l, or winch; "" omits -r
+handle_suspend = true      # false passes dtach -z (suspend key goes to the program);
+                           # -z / -Z set it false / true
 ```
+
+The flags are dtach's, except `-Z`, which undoes `-z` the way `-E` undoes
+`-e`. For example, with `handle_suspend = false` in your config,
+`ptach run -Z cmd` lets the suspend key suspend dtach while attached.
+
+dtach applies `-e`, `-E`, and `-z` per attach, so they must be given each time.
+`-r` is different: given to `run`, it becomes the session's redraw method, which
+later attaches use unless they pass their own `-r`. With no `-r` at all, dtach
+uses `ctrl_l`.
 
 ## How it works
 

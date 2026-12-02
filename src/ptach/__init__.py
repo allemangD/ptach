@@ -127,22 +127,28 @@ def sessions() -> list[tuple[str | None, str, Path]]:
     return named + unnamed
 
 
+def timestamp(t: float) -> str:
+    return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
+
+
 def cmd_list(args, cfg) -> None:
     rows = []
     for name, sid, path in sessions():
         state, st = status(path)
         if args.all or state in LIVE:
-            times = [datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M") for t in (st.st_mtime, st.st_ctime)] if st else ["", ""]
+            times = [timestamp(st.st_mtime), timestamp(st.st_ctime)] if st else ["", ""]
             row = [name or "-", state, *times] + ([sid] if args.all else [])
             rows.append((st.st_mtime if st else float("inf"), row))
     if not rows:
-        print("no sessions; start one with `ptach run [CMD]`, or see `ptach --help`", file=sys.stderr)
+        print(
+            "no sessions; start one with `ptach run [CMD]`, or see `ptach --help`", file=sys.stderr
+        )
         return
     table = [["NAME", "STATUS", "CREATED", "ACTIVE"] + (["ID"] if args.all else [])]
     table += [row for _, row in sorted(rows, key=lambda r: (r[0], r[1][0]))]
     widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
     for row in table:
-        print("  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip())
+        print("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
 
 
 def cmd_attach(args, cfg) -> None:
@@ -178,7 +184,8 @@ def cmd_run(args, cfg) -> None:
                 except FileExistsError:
                     pass
         try:
-            started = subprocess.run(["dtach", "-n", str(sock), *dtach_opts(cfg), *command]).returncode == 0
+            dtach = ["dtach", "-n", str(sock), *dtach_opts(cfg), *command]
+            started = subprocess.run(dtach, check=False).returncode == 0
         except FileNotFoundError:
             started = False
         if not started:
@@ -261,10 +268,24 @@ def parse(argv: list[str]) -> argparse.Namespace:
     dtach = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
     group = dtach.add_argument_group("dtach options (override config.toml)")
     group.add_argument("-e", dest="detach_character", metavar="CHAR", help="detach character")
-    group.add_argument("-E", dest="detach_character", action="store_const", const="", help="disable detaching")
-    group.add_argument("-r", dest="redraw_method", metavar="METHOD", help="redraw method: none, ctrl_l, or winch")
-    group.add_argument("-z", dest="handle_suspend", action="store_false", help="pass dtach -z: the suspend key goes to the program")
-    group.add_argument("-Z", dest="handle_suspend", action="store_true", help="don't pass dtach -z: the suspend key suspends dtach")
+    group.add_argument(
+        "-E", dest="detach_character", action="store_const", const="", help="disable detaching"
+    )
+    group.add_argument(
+        "-r", dest="redraw_method", metavar="METHOD", help="redraw method: none, ctrl_l, or winch"
+    )
+    group.add_argument(
+        "-z",
+        dest="handle_suspend",
+        action="store_false",
+        help="pass dtach -z: the suspend key goes to the program",
+    )
+    group.add_argument(
+        "-Z",
+        dest="handle_suspend",
+        action="store_true",
+        help="don't pass dtach -z: the suspend key suspends dtach",
+    )
 
     p = sub.add_parser("list", help="list sessions")
     p.add_argument("-a", "--all", action="store_true", help="show every session and its status")

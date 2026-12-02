@@ -24,7 +24,9 @@ def env(tmp_path, monkeypatch):
 
 
 def run(*args, check=True):
-    r = subprocess.run([sys.executable, "-m", "ptach", *args], capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, "-m", "ptach", *args], check=False, capture_output=True, text=True
+    )
     if check:
         assert r.returncode == 0, r.stderr
     return r
@@ -57,7 +59,9 @@ def test_attach_status_and_verb_precedence(env):
     assert "NAME" in run("list").stdout  # verb wins over the session name
     client = subprocess.Popen(
         ["script", "-qfc", f"{sys.executable} -m ptach attach list", "/dev/null"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     wait_for(lambda: statuses() == {"list": "attached"})
     client.terminate()
@@ -114,17 +118,22 @@ def test_config(env, tmp_path):
 def test_run_attached(env):
     client = subprocess.Popen(
         ["script", "-qfc", f"{sys.executable} -m ptach run -s live sleep 60", "/dev/null"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     wait_for(lambda: statuses() == {"live": "attached"})
     client.terminate()
     client.wait()
 
 
-
 def test_flags_override_config(env, tmp_path):
     (tmp_path / "config.toml").write_text('redraw_method = "winch"\nhandle_suspend = false\n')
     opts = lambda *argv: ptach.dtach_opts(ptach.settings(ptach.parse(list(argv))))
     assert opts("run", "vim") == ["-e", "^\\", "-r", "winch", "-z"]
-    assert opts("run", "-Z", "-E", "-r", "none", "vim", "-z") == ["-E", "-r", "none"]  # vim's -z is vim's
+    assert opts("run", "-Z", "-E", "-r", "none", "vim", "-z") == [
+        "-E",
+        "-r",
+        "none",
+    ]  # vim's -z is vim's
     assert opts("work", "-e", "^A") == ["-e", "^A", "-r", "winch", "-z"]  # implicit attach

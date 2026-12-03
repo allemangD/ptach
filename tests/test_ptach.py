@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -137,3 +138,42 @@ def test_flags_override_config(env, tmp_path):
         "none",
     ]  # vim's -z is vim's
     assert opts("work", "-e", "^A") == ["-e", "^A", "-r", "winch", "-z"]  # implicit attach
+
+
+@pytest.mark.skipif(not shutil.which("zsh"), reason="zsh not installed")
+def test_zsh_completion_parses(env):
+    script = run("completion", "zsh").stdout
+    assert script.startswith("#compdef ptach")
+    subprocess.run(["zsh", "-n"], input=script, text=True, check=True)
+
+
+def test_attach_resumes_stopped_program(env):
+    def state(pid):
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+
+    def children(pid):
+        return [int(c) for c in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+
+    # The program has a child in its own process group, standing in for a job the user
+    # stopped in an inner shell: attach resumes the program but must leave that job alone.
+    program = "import subprocess, time; subprocess.Popen(['sleep', '60'], process_group=0); time.sleep(60)"
+    run("run", "-d", "-s", "s", sys.executable, "-c", program)
+    master = ptach.master_pid(ptach.real(ptach.sessions_dir() / "s"))
+    (prog,) = children(master)
+    wait_for(lambda: children(prog))
+    (job,) = children(prog)
+    os.kill(prog, signal.SIGSTOP)
+    os.kill(job, signal.SIGSTOP)
+    wait_for(lambda: state(prog) == "T" and state(job) == "T")
+
+    client = subprocess.Popen(
+        ["script", "-qfc", f"{sys.executable} -m ptach attach s", "/dev/null"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    wait_for(lambda: state(prog) != "T")
+    assert state(job) == "T"
+    client.terminate()
+    client.wait()
+    os.kill(job, signal.SIGKILL)

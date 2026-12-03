@@ -1,0 +1,80 @@
+#compdef ptach
+# zsh completion for ptach. Either put this file in $fpath as `_ptach`, or add
+# `eval "$(ptach completion zsh)"` to .zshrc after compinit.
+
+# Glob qualifier: succeeds if the socket at $REPLY accepts a connection (a live session).
+_ptach_live() {
+  local REPLY=$REPLY
+  zsocket $REPLY 2>/dev/null && exec {REPLY}>&-
+}
+
+# Complete session names: "live" sessions only, or "all" named sessions.
+_ptach_sessions() {
+  local dir=${PTACH_DIR:-$HOME/.ptach}/sessions
+  local -a names
+  if [[ $1 == live ]]; then
+    zmodload zsh/net/socket || return 1
+    names=($dir/*(N-=+_ptach_live:t))
+  else
+    names=($dir/*(N@:t))
+  fi
+  _wanted sessions expl session compadd -a names
+}
+
+_ptach() {
+  local curcontext=$curcontext state line ret=1
+  local -a verbs=(
+    'list:list sessions'
+    'attach:attach to a session'
+    'run:start a session'
+    'rename:rename a session'
+    'kill:terminate a session and remove it'
+    'prune:remove exited and dead sessions'
+    'completion:print a shell completion script'
+  )
+  local -a dtach_opts=(
+    '(-E)-e+[detach character]:character'
+    '(-e)-E[disable detaching]'
+    '-r+[redraw method]:method:(none ctrl_l winch)'
+    '(-Z)-z[pass the suspend key to the program]'
+    "(-z)-Z[don't pass dtach -z]"
+  )
+
+  _arguments -C \
+    '(- *)'{-h,--help}'[show help]' \
+    '(-a --all)'{-a,--all}'[list every session and its status]' \
+    '1: :->first' \
+    '*:: :->rest' && ret=0
+
+  case $state in
+    first)
+      _describe -t verbs verb verbs && ret=0
+      _ptach_sessions live && ret=0
+      ;;
+    rest)
+      curcontext=${curcontext%:*}-$words[1]:
+      case $words[1] in
+        list) _arguments '(-a --all)'{-a,--all}'[show every session and its status]' && ret=0 ;;
+        attach) _arguments $dtach_opts '1:session:{_ptach_sessions live}' && ret=0 ;;
+        kill) _arguments '1:session:{_ptach_sessions live}' && ret=0 ;;
+        rename) _arguments '1:session:{_ptach_sessions all}' '2:new name:' && ret=0 ;;
+        prune) _message 'no arguments' ;;
+        completion) _arguments '1:shell:(zsh)' && ret=0 ;;
+        run)
+          _arguments -S $dtach_opts \
+            '(-d --detach)'{-d,--detach}'[start detached and print the name]' \
+            '(-s --session)'{-s+,--session=}'[session name]:name' \
+            '*::command:_normal' && ret=0
+          ;;
+        *) _arguments $dtach_opts && ret=0 ;;  # implicit attach: `ptach NAME [OPTS]`
+      esac
+      ;;
+  esac
+  return ret
+}
+
+if [[ $zsh_eval_context[-1] == loadautofunc ]]; then
+  _ptach "$@"  # autoloaded from $fpath
+else
+  compdef _ptach ptach  # sourced or eval'd
+fi

@@ -156,6 +156,7 @@ def cmd_attach(args, cfg) -> None:
     state, _ = status(link)
     if state not in LIVE:
         raise Error(f"session {args.name!r} is {state}; remove it with `ptach prune`")
+    resume(real(link))
     exec_dtach("-a", str(real(link)), *dtach_opts(cfg))
 
 
@@ -226,6 +227,20 @@ def master_pid(sock: Path) -> int:
     raise Error(f"no process found listening on {sock}")
 
 
+def resume(sock: Path) -> None:
+    """SIGCONT the session's program, which may have stopped itself (e.g. nvim on ^Z) with no
+    job-control shell in the session to resume it. Linux-only; skipped where /proc is missing."""
+    try:
+        master = master_pid(sock)
+        with open(f"/proc/{master}/task/{master}/children") as f:
+            children = [int(pid) for pid in f.read().split()]
+    except FileNotFoundError:
+        return
+    for child in children:
+        with contextlib.suppress(ProcessLookupError):  # exited meanwhile
+            os.killpg(os.getpgid(child), signal.SIGCONT)
+
+
 def cmd_kill(args, cfg) -> None:
     with lock():
         link = resolve(args.name)
@@ -254,8 +269,12 @@ def cmd_prune(args, cfg) -> None:
                 print(name or sid)
 
 
+def cmd_completion(args, cfg) -> None:
+    print(files(__name__).joinpath("_ptach").read_text(), end="")
+
+
 def parse(argv: list[str]) -> argparse.Namespace:
-    verbs = {"list", "attach", "run", "rename", "kill", "prune"}
+    verbs = {"list", "attach", "run", "rename", "kill", "prune", "completion"}
     if not argv or (argv[0].startswith("-") and argv[0] not in ("-h", "--help")):
         argv = ["list", *argv]
     elif argv[0] not in verbs and not argv[0].startswith("-"):
@@ -312,6 +331,10 @@ def parse(argv: list[str]) -> argparse.Namespace:
 
     p = sub.add_parser("prune", help="remove exited and dead sessions")
     p.set_defaults(func=cmd_prune)
+
+    p = sub.add_parser("completion", help="print a shell completion script")
+    p.add_argument("shell", choices=["zsh"])
+    p.set_defaults(func=cmd_completion)
 
     return parser.parse_args(argv)
 

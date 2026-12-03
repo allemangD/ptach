@@ -13,7 +13,8 @@ status directly from the filesystem — no state files, no daemon.
 
 ptach targets Linux. Everything except `ptach kill` uses only POSIX
 facilities and may work elsewhere (e.g. macOS), but this is not tested or
-promised. `kill` reads `/proc` and is Linux-only.
+promised. `kill` reads `/proc` and is Linux-only; `attach` uses it too to resume
+stopped programs, and skips that step where `/proc` is missing.
 
 ## Usage
 
@@ -24,6 +25,7 @@ ptach run [OPTS] [-d] [-s NAME] [CMD [ARGS...]]  start a session
 ptach rename OLD NEW                             rename a session
 ptach kill NAME                                  terminate a session and remove it
 ptach prune                                      remove exited and dead sessions
+ptach completion zsh                             print the zsh completion script
 ```
 
 With no arguments, `ptach` runs `list`. If the first argument is not a verb,
@@ -34,7 +36,9 @@ it is a session name to attach to. Verbs take precedence: a session named
   ACTIVE`, oldest first. `-a` shows every session and its status, plus its
   socket ID.
 - **attach** — attach to a live session. Fails for missing, exited, or dead
-  sessions.
+  sessions. If the session's program stopped itself (e.g. nvim on `^Z`, with no
+  shell in the session to `fg` it), attach resumes it with SIGCONT. Jobs stopped
+  inside a shell in the session are left alone.
 - **run** — start `CMD` (default: your login shell) in a new session and
   attach, or start it detached with `-d` (the session name is printed).
   Everything after `run`'s own options belongs to the command. The name is
@@ -48,6 +52,18 @@ it is a session name to attach to. Verbs take precedence: a session named
 
 Errors print `ptach: …` to stderr and exit 1. `attach` and `run` exec dtach,
 so their exit status is dtach's.
+
+## Shell completion
+
+zsh only. Add this to `.zshrc` after `compinit`:
+
+```zsh
+eval "$(ptach completion zsh)"
+```
+
+or save the output as `_ptach` in a directory on `$fpath`. Completion reads the
+sessions directory directly, without running Python, and offers only live
+sessions where only live sessions make sense.
 
 ## Session status
 
